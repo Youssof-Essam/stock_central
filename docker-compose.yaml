@@ -1,0 +1,62 @@
+services:
+  postgres:
+    image: postgres:14
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+
+  fastapi-db:
+    image: postgres:14
+    environment:
+      POSTGRES_USER: fastapi
+      POSTGRES_PASSWORD: fastapi
+      POSTGRES_DB: stocks
+    ports:
+      - "5433:5432"
+    volumes:
+      - fastapi_db_data:/var/lib/postgresql/data
+
+  ingest:
+    build: ./ingest_api
+    depends_on:
+      - fastapi-db
+    ports:
+      - "8000:8000"
+
+  main_api:
+    build: ./main_api
+    depends_on:
+      - fastapi-db
+    ports:
+      - "8001:8000"
+
+
+  airflow:
+    build: ./airflow
+    image: custom-airflow:2.5.0
+    depends_on:
+      - postgres
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+    ports:
+      - "8080:8080"
+    command: >
+      bash -c "airflow webserver & airflow scheduler"
+
+  airflow-init:
+    image: custom-airflow:2.5.0
+    depends_on:
+      - postgres
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    command: > 
+      bash -c "airflow db init && airflow users create --username airflow --firstname Airflow --lastname Admin --role Admin --email airflow@example.com --password airflow"
+  
+volumes:
+  fastapi_db_data:
